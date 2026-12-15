@@ -1,0 +1,14 @@
+{
+  "name": "gogo",
+  "private": true,
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "db:generate": "npm run db:generate -w @gogo/api",
+    "db:validate": "npm run db:validate -w @gogo/api",
+    "db:migrate": "npm run db:migrate -w @gogo/api",
+    "preview": "npm run preview -w @gogo/api --",
+    "typecheck": "npm run typecheck -w @gogo/api",
+    "test": "npm test -w @gogo/api",
+    "test:db": "npm run test:db -w @gogo/api"
+  }
+}

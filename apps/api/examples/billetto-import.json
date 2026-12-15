@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "sourceId": "billetto",
+  "enabled": false,
+  "schedule": {
+    "cron": "15 * * * *",
+    "timezone": "Europe/Copenhagen"
+  },
+  "input": {
+    "connector": "http-json",
+    "connectionRef": "billetto",
+    "path": "/example/events",
+    "itemsPath": "events",
+    "pagination": {
+      "type": "cursor",
+      "parameter": "cursor",
+      "nextPath": "next_cursor"
+    },
+    "mode": "snapshot"
+  },
+  "mapping": {
+    "event": {
+      "externalId": "id",
+      "title": "name",
+      "description": "description",
+      "kind": {
+        "from": "format",
+        "map": { "single": "DAY", "period": "LONG_RUNNING", "festival": "FESTIVAL" }
+      },
+      "mainCategory": {
+        "from": "category",
+        "map": { "music": "musik", "comedy": "standup", "market": "marked" }
+      }
+    },
+    "organizer": {
+      "externalId": "promoter.id",
+      "displayName": "promoter.public_name",
+      "kind": {
+        "from": "promoter.type",
+        "map": { "individual": "PERSON", "company": "ORGANIZATION" }
+      }
+    },
+    "occurrences": {
+      "each": "dates",
+      "fields": {
+        "externalId": "id",
+        "startsAt": "start",
+        "endsAt": "end",
+        "ticketUrl": "booking_url",
+        "priceFromOre": { "from": "price_dkk", "transform": "dkkToOre" }
+      },
+      "venue": {
+        "externalId": "location.id",
+        "name": "location.name",
+        "city": "location.city",
+        "address": "location.address"
+      }
+    }
+  }
+}
