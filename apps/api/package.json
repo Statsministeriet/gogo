@@ -1,0 +1,28 @@
+{
+  "name": "@gogo/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
+    "db:migrate": "prisma migrate deploy",
+    "preview": "tsx src/preview.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/preview.test.ts",
+    "test:db": "tsx --test test/database.test.ts"
+  },
+  "dependencies": {
+    "@js-temporal/polyfill": "^0.5.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "6.19.3",
+    "cron-validator": "^1.4.0",
+    "dotenv": "^17.4.2",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "prisma": "6.19.3",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.3"
+  }
+}

@@ -1,0 +1,248 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "client"
+}
+
+enum EventKind {
+  DAY
+  LONG_RUNNING
+  FESTIVAL
+}
+
+enum OrganizerKind {
+  PERSON
+  ORGANIZATION // Fx en virksomhed, forening eller kommune
+}
+
+// Arrangøren kan gå igen på flere events og har ingen brugerkonto.
+// Gem kun det offentlige visningsnavn. For PERSON uden navn kan appen
+// vise "Privat arrangør". Ukendt arrangør angives med null på eventet.
+model Organizer {
+  id          Int           @id @default(autoincrement())
+  kind        OrganizerKind
+  displayName String?
+  websiteUrl  String?
+  imageUrl    String?
+  events      Event[]
+}
+
+// Profilens primære fagområde. Et band eller en gruppe kan have én fælles profil.
+enum PerformerKind {
+  MUSIC_ACT // Solist, band, DJ eller orkester
+  COMEDIAN // Komiker eller comedygruppe
+  SPEAKER // Foredragsholder eller debattør
+  STAGE_ACT // Skuespiller, danser eller teatergruppe
+  VISUAL_ARTIST // Billedkunstner eller fotograf
+  OTHER
+}
+
+// Rollen gælder kun for den enkelte optræden.
+enum PerformanceRole {
+  MAIN
+  SUPPORT
+  HOST
+  GUEST
+}
+
+model Performer {
+  id           Int           @id @default(autoincrement())
+  name         String
+  kind         PerformerKind
+  description  String?
+  imageUrl     String?
+  websiteUrl   String?
+  performances Performance[]
+
+  @@index([kind, name])
+}
+
+// Én række pr. medvirkende pr. optræden. Samme profil kan have flere
+// optrædener på samme dato, fx to sæt eller både et show og en værtsrolle.
+model Performance {
+  id           Int             @id @default(autoincrement())
+  performerId  Int
+  performer    Performer       @relation(fields: [performerId], references: [id], onDelete: Restrict)
+  occurrenceId Int
+  occurrence   EventOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+  role         PerformanceRole @default(MAIN)
+
+  // Kun udfyldt, når programpunktet har egne klokkeslæt.
+  startsAt DateTime? @db.Timestamptz(3)
+  endsAt   DateTime? @db.Timestamptz(3)
+
+  @@index([performerId, startsAt])
+  @@index([occurrenceId, startsAt])
+}
+
+// En turné samler events. Datoer og spillesteder hentes fra deres afholdelser.
+model Tour {
+  id          Int     @id @default(autoincrement())
+  title       String
+  description String?
+  imageUrl    String?
+  events      Event[]
+}
+
+model Event {
+  id           Int       @id @default(autoincrement())
+  kind         EventKind
+  title        String
+  description  String?
+  imageUrl     String?
+  websiteUrl   String?
+  // Brug appens eksisterende værdier, fx "musik", "teater" og "udstillinger".
+  mainCategory String
+  isPublished  Boolean   @default(false)
+
+  // Én valgfri arrangør for alle eventets datoer.
+  organizerId Int?
+  organizer   Organizer? @relation(fields: [organizerId], references: [id], onDelete: SetNull)
+
+  // Alle datoer for dette event hører til samme turné, hvis en er valgt.
+  tourId Int?
+  tour   Tour? @relation(fields: [tourId], references: [id], onDelete: SetNull)
+
+  occurrences EventOccurrence[] @relation("EventDates")
+  program     EventOccurrence[] @relation("FestivalProgram")
+
+  @@index([organizerId])
+  @@index([tourId])
+  @@index([kind, isPublished])
+}
+
+enum OccurrenceStatus {
+  SCHEDULED
+  CANCELLED
+}
+
+model EventOccurrence {
+  status  OccurrenceStatus @default(SCHEDULED)
+  id      Int              @id @default(autoincrement())
+  eventId Int
+  event   Event            @relation("EventDates", fields: [eventId], references: [id], onDelete: Cascade)
+  venueId Int?
+  venue   Venue?           @relation(fields: [venueId], references: [id], onDelete: Restrict)
+
+  // Kun den konkrete dato indgår i festivalprogrammet. Databasen skal
+  // sikre, at eventet er DAY eller LONG_RUNNING, og at festivalen er FESTIVAL.
+  festivalId Int?
+  festival   Event? @relation("FestivalProgram", fields: [festivalId], references: [id], onDelete: SetNull)
+
+  // Brug danske kalenderdage (Europe/Copenhagen) til visning og filtrering.
+  // DAY vises på startdagen, også når det slutter efter midnat.
+  // For LONG_RUNNING og FESTIVAL kræves en slutgrænse.
+  // Ved hele dage er endsAt midnat efter den sidste dag i perioden.
+  startsAt DateTime  @db.Timestamptz(3)
+  endsAt   DateTime? @db.Timestamptz(3)
+  allDay   Boolean   @default(false)
+
+  // Pris i danske øre. 0 betyder gratis, null betyder ukendt.
+  priceFromOre Int?
+  ticketUrl    String?
+
+  performances Performance[]
+
+  @@index([startsAt])
+  @@index([endsAt])
+  @@index([eventId, startsAt])
+  @@index([venueId, startsAt])
+  @@index([festivalId, startsAt])
+}
+
+// Det fysiske sted kan være alt fra en offentlig plads til en koncertsal.
+model Venue {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?
+  address     String?
+  postalCode  String?
+  city        String
+  latitude    Float?
+  longitude   Float?
+  websiteUrl  String?
+  imageUrl    String?
+  logoUrl     String?
+  colorBg     String?
+  colorText   String?
+  categories  String[] @default([])
+
+  occurrences EventOccurrence[]
+
+  @@index([city])
+}
+
+enum ImportTrigger {
+  CRON
+  MANUAL
+}
+
+enum ImportStatus {
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+  SKIPPED
+}
+
+enum ImportEntity {
+  EVENT
+  OCCURRENCE
+  VENUE
+  ORGANIZER
+  TOUR
+  PERFORMER
+  PERFORMANCE
+}
+
+enum SourceRecordStatus {
+  ACTIVE
+  REVIEW
+  MISSING
+  WITHDRAWN
+}
+
+model ImportRun {
+  id              Int            @id @default(autoincrement())
+  sourceId        String
+  configKey       String
+  configVersion   String
+  trigger         ImportTrigger
+  status          ImportStatus
+  scheduledFor    DateTime?      @db.Timestamptz(3)
+  startedAt       DateTime       @default(now()) @db.Timestamptz(3)
+  finishedAt      DateTime?      @db.Timestamptz(3)
+  activeSource    String?        @unique
+  leaseUntil      DateTime?      @db.Timestamptz(3)
+  scope           Json
+  checkpointAfter String?
+  counts          Json
+  errorSummary    Json?
+  lastSeenRecords SourceRecord[]
+
+  @@unique([sourceId, scheduledFor])
+  @@index([sourceId, startedAt])
+  @@index([status, leaseUntil])
+}
+
+model SourceRecord {
+  sourceId      String
+  entityType    ImportEntity
+  externalId    String
+  gogoId        Int?
+  status        SourceRecordStatus
+  mappedData    Json
+  pendingData   Json?
+  lastSeenRunId Int?
+  lastSeenRun   ImportRun?         @relation(fields: [lastSeenRunId], references: [id], onDelete: SetNull)
+  lastSeenAt    DateTime           @db.Timestamptz(3)
+
+  @@id([sourceId, entityType, externalId])
+  @@index([entityType, gogoId])
+  @@index([lastSeenRunId])
+  @@index([sourceId, status, lastSeenRunId])
+}
